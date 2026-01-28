@@ -282,34 +282,58 @@ def get_data_product_assets(client: AtlanClient, data_product: DataProduct) -> l
             return assets
 
         # Use the get_assets method to retrieve associated assets
+        # Try different method signatures as pyatlan API may vary by version
+        attributes_list = [
+            "name",
+            "qualifiedName",
+            "description",
+            "userDescription",
+            "ownerUsers",
+            "ownerGroups",
+            "certificateStatus",
+            "certificateStatusMessage",
+            "atlanTags",
+            "assignedTerms",
+            "connectorName",
+            "connectionQualifiedName",
+            "createdBy",
+            "updatedBy",
+            "createTime",
+            "updateTime",
+        ]
+
         try:
-            # The get_assets method returns assets based on the DSL
-            product_assets = DataProduct.get_assets(
-                client=client,
-                data_product=full_dp,
-                attributes=[
-                    "name",
-                    "qualifiedName",
-                    "description",
-                    "userDescription",
-                    "ownerUsers",
-                    "ownerGroups",
-                    "certificateStatus",
-                    "certificateStatusMessage",
-                    "atlanTags",
-                    "assignedTerms",
-                    "connectorName",
-                    "connectionQualifiedName",
-                    "createdBy",
-                    "updatedBy",
-                    "createTime",
-                    "updateTime",
-                ]
-            )
+            # Try as static method with positional args: get_assets(client, data_product, attributes)
+            product_assets = DataProduct.get_assets(client, full_dp, attributes_list)
 
             for asset in product_assets:
                 assets.append(asset)
                 logger.debug(f"  Found asset: {asset.name} ({asset.type_name})")
+
+        except TypeError as te:
+            logger.warning(f"First get_assets attempt failed: {te}")
+            try:
+                # Try alternate signature: get_assets(data_product, client, attributes)
+                product_assets = DataProduct.get_assets(full_dp, client, attributes_list)
+
+                for asset in product_assets:
+                    assets.append(asset)
+                    logger.debug(f"  Found asset: {asset.name} ({asset.type_name})")
+
+            except TypeError as te2:
+                logger.warning(f"Second get_assets attempt failed: {te2}")
+                try:
+                    # Try as instance method on data product
+                    product_assets = full_dp.get_assets(client, attributes_list)
+
+                    for asset in product_assets:
+                        assets.append(asset)
+                        logger.debug(f"  Found asset: {asset.name} ({asset.type_name})")
+
+                except Exception as e3:
+                    logger.warning(f"Instance method get_assets failed: {e3}")
+                    # Fallback: Try to parse and execute the DSL manually
+                    assets = get_assets_from_dsl(client, dsl)
 
         except Exception as e:
             logger.warning(f"Error using get_assets method: {e}")
